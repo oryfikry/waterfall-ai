@@ -2,9 +2,11 @@ import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { auth } from "./lib/auth";
 import { AppError } from "./lib/errors";
+import { QuotaExceededError } from "./middleware/quota";
 import { securityHeaders, authRateLimit } from "./middleware/security";
 import { healthRoutes } from "./routes/health";
 import { llmRoutes } from "./routes/llm";
+import { prdRoutes } from "./routes/prds";
 import { projectRoutes } from "./routes/projects";
 
 const app = new Elysia()
@@ -17,6 +19,22 @@ const app = new Elysia()
           message: error.message,
           details: error.details,
         },
+      };
+    }
+
+    if (error instanceof QuotaExceededError) {
+      set.status = 429;
+      set.headers["Retry-After"] = Math.max(
+        1,
+        Math.ceil((error.retryAt.getTime() - Date.now()) / 1000),
+      ).toString();
+      return {
+        error: "quota_exceeded",
+        message: `You've used ${error.used}/${error.limit} PRD generations this week.`,
+        used: error.used,
+        limit: error.limit,
+        resets_at: error.retryAt.toISOString(),
+        upgrade_url: "/settings/billing",
       };
     }
 
@@ -63,6 +81,7 @@ const app = new Elysia()
   .all("/api/auth/*", async ({ request }) => auth.handler(request))
   .use(healthRoutes)
   .use(projectRoutes)
+  .use(prdRoutes)
   .use(llmRoutes)
   .listen(process.env.PORT ?? 4000);
 
