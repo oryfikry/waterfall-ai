@@ -36,13 +36,17 @@ const DEFAULT_CONFIG: LlmConfig = {
 };
 
 export async function getLlmConfig(): Promise<LlmConfig> {
-  const row = await db.query.appSettings.findFirst({
-    where: eq(appSettings.settingKey, "llm.config"),
-  });
-
-  const stored: Partial<LlmConfig> = row?.valueJson
-    ? (row.valueJson as Partial<LlmConfig>)
-    : {};
+  let stored: Partial<LlmConfig> = {};
+  try {
+    const row = await db.query.appSettings.findFirst({
+      where: eq(appSettings.settingKey, "llm.config"),
+    });
+    stored = row?.valueJson ? (row.valueJson as Partial<LlmConfig>) : {};
+  } catch (err) {
+    // If the database is unavailable (e.g. tests, wrong dialect selected),
+    // fall back to environment defaults so the service stays usable.
+    console.warn("[llm] failed to read config from database, using defaults", err);
+  }
 
   return {
     ...DEFAULT_CONFIG,
