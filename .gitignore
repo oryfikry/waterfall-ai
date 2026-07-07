@@ -20,6 +20,9 @@ data/
 *.db-journal
 *.db-wal
 *.db-shm
+!packages/db/data/
+packages/db/data/*
+!packages/db/data/.gitkeep
 
 # Testing
 test-results/
@@ -42,3 +45,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# OpenCode internal state
+.omo/

@@ -16,4 +16,4 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 EXPOSE 4000
 USER bun
-CMD ["sh", "-c", "bun run --cwd packages/db migrate && bun run --cwd packages/db seed && bun run --cwd apps/api start"]
+CMD ["sh", "-c", "bun run --cwd packages/db use:mysql && bun run --cwd packages/db migrate && bun run --cwd packages/db seed && bun run --cwd apps/api start"]
