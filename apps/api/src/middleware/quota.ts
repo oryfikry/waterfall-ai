@@ -21,8 +21,9 @@
  */
 
 import { Elysia } from "elysia";
-import { and, eq, gt, sql } from "drizzle-orm";
-import { db } from "@waterfall/db/client";
+import { and, count, eq, gt, gte, inArray, min, sql } from "drizzle-orm";
+import { db, dialect } from "@waterfall/db/client";
+import * as schema from "@waterfall/db/schema";
 import {
   appSettings,
   plans,
@@ -30,6 +31,8 @@ import {
   subscriptions,
   users,
 } from "@waterfall/db/schema";
+import type { MySqlTransaction } from "drizzle-orm/mysql-core";
+import type { MySql2PreparedQueryHKT, MySql2QueryResultHKT } from "drizzle-orm/mysql2";
 
 // ---------------------------------------------------------------------
 // 1. Settings cache (60s TTL)
@@ -77,8 +80,8 @@ export async function resolveLimits(userId: number): Promise<EffectiveLimits> {
     .where(
       and(
         eq(subscriptions.userId, userId),
-        sql`${subscriptions.status} IN ('active','comp')`,
-        gt(subscriptions.periodEnd, sql`NOW(3)`),
+        inArray(subscriptions.status, ["active", "comp"]),
+        gt(subscriptions.periodEnd, new Date()),
       ),
     )
     .limit(1);
@@ -115,6 +118,25 @@ export class QuotaExceededError extends Error {
   }
 }
 
+// Dialect-specific row lock for MySQL transactions. SQLite serializes via
+// the transaction itself, so no explicit lock is needed there.
+type MySqlTx = MySqlTransaction<
+  MySql2QueryResultHKT,
+  MySql2PreparedQueryHKT,
+  typeof schema
+>;
+
+function isMysqlTransaction(tx: unknown): tx is MySqlTx {
+  return dialect === "mysql";
+}
+
+async function lockUserRow(tx: unknown, userId: number): Promise<void> {
+  if (!isMysqlTransaction(tx)) return;
+  await tx.execute(
+    sql`SELECT id FROM ${users} WHERE id = ${userId} FOR UPDATE`,
+  );
+}
+
 /**
  * Call this at the START of the PRD generation flow. If it returns,
  * one quota slot has been consumed (event row inserted). If generation
@@ -123,33 +145,39 @@ export class QuotaExceededError extends Error {
  */
 export async function consumePrdQuota(userId: number): Promise<{ eventId: number }> {
   const limits = await resolveLimits(userId);
+  const windowStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   return db.transaction(async (tx) => {
-    // Serialize concurrent generate calls from the same user
-    await tx.execute(
-      sql`SELECT id FROM ${users} WHERE id = ${userId} FOR UPDATE`,
-    );
+    // Serialize concurrent generate calls from the same user.
+    // MySQL: explicit row lock. SQLite: transaction itself serializes access.
+    await lockUserRow(tx, userId);
 
     if (limits.prdWeekly !== null) {
-      const countResult = await tx.execute(sql`
-        SELECT COUNT(*) AS used
-        FROM ${prdGenerationEvents}
-        WHERE user_id = ${userId}
-          AND created_at >= NOW(3) - INTERVAL 7 DAY
-      `);
-      const used = Number((countResult as unknown as [{ used: unknown }])[0].used);
+      const countResult = await tx
+        .select({ used: count() })
+        .from(prdGenerationEvents)
+        .where(
+          and(
+            eq(prdGenerationEvents.userId, userId),
+            gte(prdGenerationEvents.createdAt, windowStart),
+          ),
+        );
+      const used = Number(countResult[0]?.used ?? 0);
       if (!Number.isFinite(used)) {
         throw new Error("Invalid quota count from database");
       }
 
       if (used >= limits.prdWeekly) {
-        const oldestResult = await tx.execute(sql`
-          SELECT MIN(created_at) AS oldest
-          FROM ${prdGenerationEvents}
-          WHERE user_id = ${userId}
-            AND created_at >= NOW(3) - INTERVAL 7 DAY
-        `);
-        const oldestRaw = (oldestResult as unknown as [{ oldest: unknown }])[0].oldest;
+        const oldestResult = await tx
+          .select({ oldest: min(prdGenerationEvents.createdAt) })
+          .from(prdGenerationEvents)
+          .where(
+            and(
+              eq(prdGenerationEvents.userId, userId),
+              gte(prdGenerationEvents.createdAt, windowStart),
+            ),
+          );
+        const oldestRaw = oldestResult[0]?.oldest;
         const oldest = oldestRaw instanceof Date ? oldestRaw : new Date(String(oldestRaw));
         if (Number.isNaN(oldest.getTime())) {
           throw new Error("Invalid oldest quota event timestamp");
@@ -164,11 +192,18 @@ export async function consumePrdQuota(userId: number): Promise<{ eventId: number
       .insert(prdGenerationEvents)
       .values({ userId });
 
-    const eventId = Number(
-      (insertResult as unknown as { insertId: string | number }[])[0].insertId,
-    );
+    const eventId = extractInsertId(insertResult);
     return { eventId };
   });
+}
+
+function extractInsertId(result: unknown): number {
+  if (dialect === "sqlite") {
+    const sqliteResult = result as { lastInsertRowid?: number | bigint };
+    return Number(sqliteResult.lastInsertRowid ?? 0);
+  }
+  const mysqlResult = result as Array<{ insertId: string | number }>;
+  return Number(mysqlResult[0]?.insertId ?? 0);
 }
 
 /** Refund a slot when generation fails for server-side reasons. */
@@ -187,12 +222,6 @@ export async function refundPrdQuota(eventId: number, userId: number): Promise<v
 // 4. Elysia plugin — attach to routes that generate PRDs
 // ---------------------------------------------------------------------
 export const quotaGuard = new Elysia({ name: "quota-guard" })
-  // Assumes an upstream auth plugin has put `user` on the context
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  .derive({ as: "scoped" }, ({ user }: any) => {
-    if (!user) throw new Error("quotaGuard requires upstream auth middleware");
-    return { user };
-  })
   .error({ QUOTA_EXCEEDED: QuotaExceededError })
   .onError(({ code, error, set }) => {
     if (code === "QUOTA_EXCEEDED") {
@@ -208,7 +237,7 @@ export const quotaGuard = new Elysia({ name: "quota-guard" })
         used: e.used,
         limit: e.limit,
         resets_at: e.retryAt.toISOString(),
-        upgrade_url: "/settings/billing", // upgrade CTA (FR-09.3)
+        upgrade_url: "/settings/billing",
       };
     }
   });
