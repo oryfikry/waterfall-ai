@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import { db, sqlite } from "./client";
+import { db, pool } from "./client";
 import { appSettings, plans } from "./schema";
 
 async function seed() {
-  console.log("Seeding SQLite defaults...");
+  console.log("Seeding MySQL defaults...");
 
   const freePlan = await db.query.plans.findFirst({ where: eq(plans.code, "free") });
   if (!freePlan) {
@@ -60,7 +60,7 @@ async function seed() {
   }
 
   console.log("Seeding complete.");
-  await sqlite.close();
+  await pool.end();
 }
 
 seed().catch((err) => {

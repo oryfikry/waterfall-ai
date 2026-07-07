@@ -1,19 +1,21 @@
-import { resolve } from "node:path";
-import { drizzle } from "drizzle-orm/libsql";
-import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
 import * as schema from "./schema";
 
 export type Dialect = "mysql" | "sqlite";
-export const dialect: Dialect = "sqlite";
+export const dialect: Dialect = "mysql";
 
 const connectionString =
-  process.env.DATABASE_URL ?? "file:./data/waterfall_dev.db";
-const url = connectionString
-  .replace(/^sqlite:/, "file:")
-  .replace(/^file:\.\//, `file:${resolve(import.meta.dir, "../")}/`);
+  process.env.DATABASE_URL ??
+  "mysql://waterfall:waterfall@localhost:3306/waterfall_ai";
 
-export const sqlite = createClient({ url });
-export const db = drizzle(sqlite, { schema });
+export const pool = mysql.createPool({
+  uri: connectionString,
+  connectionLimit: 10,
+  enableKeepAlive: true,
+});
+
+export const db = drizzle(pool, { schema, mode: "default" });
 export type DB = typeof db;
 
-export const pool = undefined;
+export const sqlite = undefined;

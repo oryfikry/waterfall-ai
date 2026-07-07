@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun run --cwd ../../packages/db use:sqlite && bun --watch src/index.ts",
+    "dev": "bun run --cwd ../../packages/db use:mysql && bun --watch src/index.ts",
+    "dev:sqlite": "bun run --cwd ../../packages/db use:sqlite && bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "bun run --cwd ../../packages/db use:sqlite && bun run --cwd ../../packages/db migrate && bun test",
+    "test": "bun run --cwd ../../packages/db use:mysql && bun run --cwd ../../packages/db migrate && bun test",
     "lint": "echo 'No linter configured'"
   },
   "dependencies": {
