@@ -1,15 +1,48 @@
 import { Elysia, t } from "elysia";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../lib/db";
-import { generateText } from "../lib/llm";
-import { InternalError, NotFoundError } from "../lib/errors";
+import { NotFoundError, ValidationError } from "../lib/errors";
 import { authMiddleware, requireUser } from "../middleware/auth";
 import {
   consumePrdQuota,
   quotaGuard,
   refundPrdQuota,
 } from "../middleware/quota";
-import { prdVersions, prds, projects } from "@waterfall/db/schema";
+import {
+  analyzeAmbiguity,
+  approvePrd,
+  createPrd,
+  generatePrdSections,
+  getPrdWithSections,
+  saveClarifyingQuestions,
+  saveSections,
+  snapshotVersion,
+  updateSection,
+} from "../lib/prd";
+import {
+  prdClarifications,
+  prdGenerationEvents,
+  projects,
+  prds,
+} from "@waterfall/db/schema";
+
+async function requireProjectOwner(
+  userId: number,
+  projectId: number,
+): Promise<void> {
+  const project = await db.query.projects.findFirst({
+    where: and(eq(projects.id, projectId), eq(projects.userId, userId)),
+  });
+  if (!project) throw new NotFoundError("Project");
+}
+
+async function requirePrdOwner(userId: number, prdId: number): Promise<void> {
+  const prd = await db.query.prds.findFirst({
+    where: eq(prds.id, prdId),
+  });
+  if (!prd) throw new NotFoundError("PRD");
+  await requireProjectOwner(userId, prd.projectId);
+}
 
 export const prdRoutes = new Elysia({ prefix: "/api/prds" })
   .use(authMiddleware)
@@ -18,57 +51,44 @@ export const prdRoutes = new Elysia({ prefix: "/api/prds" })
     "/generate",
     async ({ user, body, set }) => {
       requireUser(user);
-
-      const project = await db.query.projects.findFirst({
-        where: and(
-          eq(projects.id, body.projectId),
-          eq(projects.userId, user.id),
-        ),
-      });
-      if (!project) throw new NotFoundError("Project");
+      await requireProjectOwner(user.id, body.projectId);
 
       const { eventId } = await consumePrdQuota(user.id);
 
       try {
-        const result = await generateText([
-          {
-            role: "system",
-            content:
-              "You are an expert product manager. Write a concise, structured Product Requirements Document (PRD) in Markdown. Include: overview, goals, functional requirements with acceptance criteria, and testing requirements. Do not invent requirements not stated by the user.",
-          },
-          { role: "user", content: body.description },
-        ]);
+        const ambiguity = await analyzeAmbiguity(body.description);
+        const { prdId } = await createPrd(
+          body.projectId,
+          "Generated PRD",
+          body.description,
+        );
+        await db
+          .update(prdGenerationEvents)
+          .set({ prdId })
+          .where(eq(prdGenerationEvents.id, eventId));
 
-        const prd = await db.transaction(async (tx) => {
-          await tx.insert(prds).values({
-            projectId: body.projectId,
-            title: `${project.name} PRD`,
-            sourceInput: body.description,
+        if (!ambiguity.isComplete) {
+          await saveClarifyingQuestions(prdId, ambiguity.questions);
+          const saved = await db.query.prdClarifications.findMany({
+            where: eq(prdClarifications.prdId, prdId),
+            orderBy: prdClarifications.sortOrder,
+          });
+          set.status = 201;
+          return {
+            id: prdId,
             status: "draft",
-          });
+            clarifications: saved.map((c) => ({ id: c.id, question: c.question })),
+          };
+        }
 
-          const inserted = await tx.query.prds.findFirst({
-            where: eq(prds.projectId, body.projectId),
-            orderBy: desc(prds.createdAt),
-          });
-          if (!inserted) throw new InternalError();
-
-          await tx.insert(prdVersions).values({
-            prdId: inserted.id,
-            version: 1,
-            contentMd: result.text,
-          });
-
-          return inserted;
-        });
-
+        const generated = await generatePrdSections(body.description, []);
+        await saveSections(prdId, generated.sections);
         set.status = 201;
         return {
-          id: prd.id,
-          projectId: prd.projectId,
-          title: prd.title,
-          status: prd.status,
-          content: result.text,
+          id: prdId,
+          status: "draft",
+          title: generated.title,
+          sections: generated.sections,
         };
       } catch (err) {
         await refundPrdQuota(eventId, user.id);
@@ -80,5 +100,105 @@ export const prdRoutes = new Elysia({ prefix: "/api/prds" })
         projectId: t.Number({ minimum: 1 }),
         description: t.String({ minLength: 30, maxLength: 10000 }),
       }),
+    },
+  )
+  .post(
+    "/:id/clarify",
+    async ({ user, params, body, set }) => {
+      requireUser(user);
+      const prdId = Number(params.id);
+      await requirePrdOwner(user.id, prdId);
+
+      const clarifications = await db.query.prdClarifications.findMany({
+        where: eq(prdClarifications.prdId, prdId),
+      });
+
+      const answered = clarifications.map((c) => {
+        const answer = body.answers.find((a) => a.questionId === c.id);
+        return { question: c.question, answer: answer?.answer ?? null };
+      });
+
+      if (answered.some((a) => !a.answer)) {
+        throw new ValidationError("All clarifying questions must be answered");
+      }
+
+      const prd = await db.query.prds.findFirst({
+        where: eq(prds.id, prdId),
+      });
+      if (!prd) throw new NotFoundError("PRD");
+
+      const generated = await generatePrdSections(prd.sourceInput, answered);
+      await saveSections(prdId, generated.sections);
+
+      set.status = 200;
+      return {
+        id: prdId,
+        status: "draft",
+        title: generated.title,
+        sections: generated.sections,
+      };
+    },
+    {
+      params: t.Object({ id: t.Numeric() }),
+      body: t.Object({
+        answers: t.Array(
+          t.Object({
+            questionId: t.Numeric(),
+            answer: t.String({ minLength: 1 }),
+          }),
+        ),
+      }),
+    },
+  )
+  .patch(
+    "/:id/sections/:sectionId",
+    async ({ user, params, body, set }) => {
+      requireUser(user);
+      const prdId = Number(params.id);
+      await requirePrdOwner(user.id, prdId);
+
+      const sectionId = Number(params.sectionId);
+      await updateSection(sectionId, body.title, body.contentMd);
+      const version = await snapshotVersion(prdId);
+
+      set.status = 200;
+      return { version };
+    },
+    {
+      params: t.Object({ id: t.Numeric(), sectionId: t.Numeric() }),
+      body: t.Object({
+        title: t.String({ minLength: 1, maxLength: 200 }),
+        contentMd: t.String({ minLength: 1, maxLength: 50000 }),
+      }),
+    },
+  )
+  .post(
+    "/:id/approve",
+    async ({ user, params, set }) => {
+      requireUser(user);
+      const prdId = Number(params.id);
+      await requirePrdOwner(user.id, prdId);
+
+      await approvePrd(prdId);
+      set.status = 200;
+      return { status: "approved" };
+    },
+    {
+      params: t.Object({ id: t.Numeric() }),
+    },
+  )
+  .get(
+    "/:id",
+    async ({ user, params }) => {
+      requireUser(user);
+      const prdId = Number(params.id);
+      await requirePrdOwner(user.id, prdId);
+
+      const prd = await getPrdWithSections(prdId);
+      if (!prd) throw new NotFoundError("PRD");
+      return prd;
+    },
+    {
+      params: t.Object({ id: t.Numeric() }),
     },
   );

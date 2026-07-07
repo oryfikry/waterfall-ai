@@ -626,6 +626,18 @@ export const prdsRelations = relations(prds, ({ one, many }) => ({
   sections: many(prdSections),
 }));
 
+export const prdVersionsRelations = relations(prdVersions, ({ one }) => ({
+  prd: one(prds, { fields: [prdVersions.prdId], references: [prds.id] }),
+}));
+
+export const prdClarificationsRelations = relations(prdClarifications, ({ one }) => ({
+  prd: one(prds, { fields: [prdClarifications.prdId], references: [prds.id] }),
+}));
+
+export const prdSectionsRelations = relations(prdSections, ({ one }) => ({
+  prd: one(prds, { fields: [prdSections.prdId], references: [prds.id] }),
+}));
+
 export const runsRelations = relations(runs, ({ one, many }) => ({
   prdVersion: one(prdVersions, {
     fields: [runs.prdVersionId],
