@@ -246,6 +246,7 @@ export const prdClarifications = mysqlTable(
       .references(() => prds.id, { onDelete: "cascade" }),
     question: text("question").notNull(),
     answer: text("answer"),
+    sortOrder: int("sort_order", { unsigned: true }).notNull().default(0),
     askedAt: datetime("asked_at", { mode: "date", fsp: 3 })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP(3)`),
@@ -253,6 +254,37 @@ export const prdClarifications = mysqlTable(
   },
   (table) => ({
     prdIdx: index("idx_clar_prd").on(table.prdId),
+  }),
+);
+
+// ----------------------------------------------------------------------
+// PRD sections
+// ----------------------------------------------------------------------
+export const prdSections = mysqlTable(
+  "prd_sections",
+  {
+    id: bigint("id", { mode: "number", unsigned: true })
+      .autoincrement()
+      .primaryKey(),
+    prdId: bigint("prd_id", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => prds.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 200 }).notNull(),
+    contentMd: mediumtext("content_md").notNull(),
+    sortOrder: int("sort_order", { unsigned: true }).notNull(),
+    status: mysqlEnum("status", ["draft", "approved"])
+      .notNull()
+      .default("draft"),
+    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`),
+    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => ({
+    prdOrderIdx: uniqueIndex("uq_prd_section_order").on(table.prdId, table.sortOrder),
   }),
 );
 
@@ -651,6 +683,7 @@ export const prdsRelations = relations(prds, ({ one, many }) => ({
   project: one(projects, { fields: [prds.projectId], references: [projects.id] }),
   versions: many(prdVersions),
   clarifications: many(prdClarifications),
+  sections: many(prdSections),
 }));
 
 export const runsRelations = relations(runs, ({ one, many }) => ({

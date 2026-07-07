@@ -8,6 +8,13 @@
       "when": 1783388729264,
       "tag": "0000_smooth_roland_deschain",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1783411890030,
+      "tag": "0001_faithful_stellaris",
+      "breakpoints": true
     }
   ]
 }

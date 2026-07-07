@@ -8,6 +8,13 @@
       "when": 1783388731216,
       "tag": "0000_petite_supernaut",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1783411898601,
+      "tag": "0001_silly_shaman",
+      "breakpoints": true
     }
   ]
 }

@@ -226,6 +226,7 @@ export const prdClarifications = sqliteTable(
       .references(() => prds.id, { onDelete: "cascade" }),
     question: text("question").notNull(),
     answer: text("answer"),
+    sortOrder: integer("sort_order", { mode: "number" }).notNull().default(0),
     askedAt: integer("asked_at", { mode: "timestamp_ms" })
       .notNull()
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
@@ -233,6 +234,32 @@ export const prdClarifications = sqliteTable(
   },
   (table) => ({
     prdIdx: index("idx_clar_prd").on(table.prdId),
+  }),
+);
+
+export const prdSections = sqliteTable(
+  "prd_sections",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    prdId: integer("prd_id", { mode: "number" })
+      .notNull()
+      .references(() => prds.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    contentMd: text("content_md").notNull(),
+    sortOrder: integer("sort_order", { mode: "number" }).notNull(),
+    status: text("status", { enum: ["draft", "approved"] })
+      .notNull()
+      .default("draft"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => ({
+    prdOrderIdx: uniqueIndex("uq_prd_section_order").on(table.prdId, table.sortOrder),
   }),
 );
 
@@ -596,6 +623,7 @@ export const prdsRelations = relations(prds, ({ one, many }) => ({
   project: one(projects, { fields: [prds.projectId], references: [projects.id] }),
   versions: many(prdVersions),
   clarifications: many(prdClarifications),
+  sections: many(prdSections),
 }));
 
 export const runsRelations = relations(runs, ({ one, many }) => ({
