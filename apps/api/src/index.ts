@@ -4,6 +4,7 @@ import { auth } from "./lib/auth";
 import { AppError } from "./lib/errors";
 import { securityHeaders, authRateLimit } from "./middleware/security";
 import { healthRoutes } from "./routes/health";
+import { llmRoutes } from "./routes/llm";
 import { projectRoutes } from "./routes/projects";
 
 const app = new Elysia()
@@ -62,6 +63,7 @@ const app = new Elysia()
   .all("/api/auth/*", async ({ request }) => auth.handler(request))
   .use(healthRoutes)
   .use(projectRoutes)
+  .use(llmRoutes)
   .listen(process.env.PORT ?? 4000);
 
 export { app };
