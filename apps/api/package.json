@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/index.ts",
+    "dev": "bun run --cwd ../../packages/db use:sqlite && bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
@@ -16,7 +16,8 @@
     "@waterfall/db": "workspace:*",
     "better-auth": "^1.6.23",
     "drizzle-orm": "^0.31.2",
-    "elysia": "^1.0.27"
+    "elysia": "^1.0.27",
+    "openai": "^4.52.0"
   },
   "devDependencies": {
     "@types/bun": "latest",
