@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 interface Project {
   id: number;
@@ -101,11 +102,13 @@ export function ProjectList({
       ) : (
         <ul className="space-y-3">
           {projects.map((p) => (
-            <li key={p.id} className="bg-white p-4 rounded shadow">
-              <h3 className="font-semibold text-lg">{p.name}</h3>
-              {p.description && (
-                <p className="text-slate-600 text-sm mt-1">{p.description}</p>
-              )}
+            <li key={p.id} className="bg-white p-4 rounded shadow hover:bg-slate-50">
+              <Link href={`/dashboard/projects/${p.id}`} className="block">
+                <h3 className="font-semibold text-lg">{p.name}</h3>
+                {p.description && (
+                  <p className="text-slate-600 text-sm mt-1">{p.description}</p>
+                )}
+              </Link>
             </li>
           ))}
         </ul>

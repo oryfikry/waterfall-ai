@@ -1,7 +1,8 @@
 import { Elysia, t } from "elysia";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "../lib/db";
-import { projects } from "@waterfall/db/schema";
+import { NotFoundError } from "../lib/errors";
+import { projects, prds } from "@waterfall/db/schema";
 import { authMiddleware, requireUser } from "../middleware/auth";
 
 export const projectRoutes = new Elysia({ prefix: "/api/projects" })
@@ -34,5 +35,39 @@ export const projectRoutes = new Elysia({ prefix: "/api/projects" })
         name: t.String({ minLength: 1, maxLength: 160 }),
         description: t.Optional(t.String({ maxLength: 2000 })),
       }),
+    },
+  )
+  .get(
+    "/:id",
+    async ({ user, params }) => {
+      requireUser(user);
+      const projectId = Number(params.id);
+      const project = await db.query.projects.findFirst({
+        where: and(eq(projects.id, projectId), eq(projects.userId, user.id)),
+      });
+      if (!project) throw new NotFoundError("Project");
+      return project;
+    },
+    {
+      params: t.Object({ id: t.Numeric() }),
+    },
+  )
+  .get(
+    "/:id/prds",
+    async ({ user, params }) => {
+      requireUser(user);
+      const projectId = Number(params.id);
+      const project = await db.query.projects.findFirst({
+        where: and(eq(projects.id, projectId), eq(projects.userId, user.id)),
+      });
+      if (!project) throw new NotFoundError("Project");
+
+      return db.query.prds.findMany({
+        where: eq(prds.projectId, projectId),
+        orderBy: desc(prds.createdAt),
+      });
+    },
+    {
+      params: t.Object({ id: t.Numeric() }),
     },
   );
