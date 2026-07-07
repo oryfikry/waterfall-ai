@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "declarationMap": true,
+    "outDir": "./dist",
+    "resolveJsonModule": true,
+    "types": ["bun-types"]
+  },
+  "include": ["src/**/*.ts", "drizzle.config.ts", "drizzle.config.sqlite.ts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src/schema/mysql.ts",
+    "src/schema/sqlite.ts",
+    "src/**/*.mysql.ts",
+    "src/**/*.sqlite.ts"
+  ]
+}

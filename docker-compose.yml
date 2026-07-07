@@ -1,0 +1,176 @@
+# =====================================================================
+# The Waterfall AI — docker-compose.yml
+# Services: web (Next.js on Bun) · api (Elysia on Bun) · MySQL 8
+# Usage:
+#   dev:  docker compose up --build          (hot reload via bind mounts)
+#   prod: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Expected repo layout (monorepo):
+#   apps/web   -> Next.js (Dockerfile.web)
+#   apps/api   -> Elysia  (Dockerfile.api)
+#   packages/* -> shared types (task/run DTOs), drizzle schema
+# =====================================================================
+
+name: waterfall-ai
+
+services:
+  # -------------------------------------------------------------------
+  # Frontend — Next.js on Bun. UI only; talks to `api`, never to MySQL.
+  # -------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.web
+    ports:
+      - "3000:3000"
+    environment:
+      # Server-side calls use the internal Docker DNS name;
+      # browser-side calls use the public URL.
+      API_INTERNAL_URL: http://api:4000
+      NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
+      NEXT_PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+      AUTH_SECRET: ${AUTH_SECRET:?set in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/web
+          target: /app/apps/web
+          ignore: [node_modules/, .next/]
+    restart: unless-stopped
+    networks: [waterfall]
+
+  # -------------------------------------------------------------------
+  # Backend — Elysia on Bun. Owns business logic, REST agent API,
+  # MCP server (/mcp), DOKU webhook, admin API. Only service on MySQL.
+  # -------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.api
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      DATABASE_URL: mysql://waterfall:${MYSQL_PASSWORD:?set in .env}@mysql:3306/waterfall_ai
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set in .env}
+      # Secret used to derive hashed public run IDs (HMAC) — never rotate casually
+      RUN_ID_HMAC_SECRET: ${RUN_ID_HMAC_SECRET:?set in .env}
+      # DOKU (M8 — safe to leave blank until monetization milestone)
+      DOKU_CLIENT_ID: ${DOKU_CLIENT_ID:-}
+      DOKU_SECRET_KEY: ${DOKU_SECRET_KEY:-}
+      DOKU_ENV: ${DOKU_ENV:-sandbox}
+      APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:4000/health').then(r => r.ok || process.exit(1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/api
+          target: /app/apps/api
+          ignore: [node_modules/]
+    restart: unless-stopped
+    networks: [waterfall]
+
+  # -------------------------------------------------------------------
+  # MySQL 8
+  # -------------------------------------------------------------------
+  mysql:
+    image: mysql:8.4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: waterfall_ai
+      MYSQL_USER: waterfall
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set in .env}
+    ports:
+      - "3306:3306"   # remove in prod; api reaches it over the internal network
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # The API service runs Drizzle migrations + seeds on startup.
+      # schema.sql in source-files/ remains the authoritative reference sketch.
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    networks: [waterfall]
+
+volumes:
+  mysql_data:
+
+networks:
+  waterfall:
+    driver: bridge
+
+# =====================================================================
+# apps/api/Dockerfile.api  (reference — commit this file at that path)
+# =====================================================================
+#   FROM oven/bun:1 AS deps
+#   WORKDIR /app
+#   COPY package.json bun.lock ./
+#   COPY apps/api/package.json apps/api/
+#   COPY packages ./packages
+#   RUN bun install --frozen-lockfile
+#
+#   FROM oven/bun:1
+#   WORKDIR /app
+#   COPY --from=deps /app/node_modules ./node_modules
+#   COPY . .
+#   EXPOSE 4000
+#   USER bun
+#   CMD ["bun", "run", "--cwd", "apps/api", "start"]   # dev: "dev" (bun --watch)
+#
+# =====================================================================
+# apps/web/Dockerfile.web  (reference)
+# =====================================================================
+#   FROM oven/bun:1 AS deps
+#   WORKDIR /app
+#   COPY package.json bun.lock ./
+#   COPY apps/web/package.json apps/web/
+#   COPY packages ./packages
+#   RUN bun install --frozen-lockfile
+#
+#   FROM oven/bun:1 AS build
+#   WORKDIR /app
+#   COPY --from=deps /app/node_modules ./node_modules
+#   COPY . .
+#   RUN bun run --cwd apps/web build
+#
+#   FROM oven/bun:1
+#   WORKDIR /app
+#   COPY --from=build /app/apps/web/.next/standalone ./
+#   COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
+#   COPY --from=build /app/apps/web/public ./apps/web/public
+#   EXPOSE 3000
+#   USER bun
+#   CMD ["bun", "apps/web/server.js"]   # requires output:'standalone' in next.config
+#
+# =====================================================================
+# .env template
+# =====================================================================
+#   MYSQL_ROOT_PASSWORD=change-me-root
+#   MYSQL_PASSWORD=change-me-app
+#   AUTH_SECRET=$(openssl rand -base64 32)
+#   RUN_ID_HMAC_SECRET=$(openssl rand -base64 32)
+#   ANTHROPIC_API_KEY=sk-ant-...
+#   PUBLIC_APP_URL=http://localhost:3000
+#   PUBLIC_API_URL=http://localhost:4000
+#   DOKU_ENV=sandbox

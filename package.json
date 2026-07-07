@@ -1,0 +1,33 @@
+{
+  "name": "waterfall-ai",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The Waterfall AI — agent-ready PRD generation and task-gated execution platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "db:use:sqlite": "bun run --cwd packages/db use:sqlite",
+    "db:use:mysql": "bun run --cwd packages/db use:mysql",
+    "dev": "bun run db:use:sqlite && concurrently \"bun run --cwd apps/api dev\" \"bun run --cwd apps/web dev\"",
+    "dev:mysql": "bun run db:use:mysql && concurrently \"bun run --cwd apps/api dev\" \"bun run --cwd apps/web dev\"",
+    "build": "bun run db:use:mysql && bun run --cwd packages/db build && bun run --cwd apps/api build && bun run --cwd apps/web build",
+    "db:generate": "bun run --cwd packages/db generate",
+    "db:generate:sqlite": "bun run --cwd packages/db generate:sqlite",
+    "db:migrate": "bun run --cwd packages/db migrate",
+    "db:seed": "bun run --cwd packages/db seed",
+    "db:studio": "bun run --cwd packages/db studio",
+    "test": "bun run --cwd apps/api test",
+    "test:e2e": "bunx playwright test",
+    "lint": "bun run --cwd apps/api lint && bun run --cwd apps/web lint",
+    "typecheck": "bun run --cwd apps/api typecheck && bun run --cwd apps/web typecheck && bun run --cwd packages/db typecheck"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "bun": ">=1.1.0"
+  }
+}
