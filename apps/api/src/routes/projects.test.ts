@@ -8,7 +8,7 @@ describe("project routes", () => {
     );
     expect(res.status).toBe(401);
     const body = await res.json();
-    expect(body.error).toBe("unauthorized");
+    expect(body.error.code).toBe("UNAUTHORIZED");
   });
 
   it("rejects invalid project payload", async () => {

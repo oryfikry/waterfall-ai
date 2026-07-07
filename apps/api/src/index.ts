@@ -1,11 +1,54 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { auth } from "./lib/auth";
+import { AppError } from "./lib/errors";
 import { securityHeaders, authRateLimit } from "./middleware/security";
 import { healthRoutes } from "./routes/health";
 import { projectRoutes } from "./routes/projects";
 
 const app = new Elysia()
+  .onError(({ code, error, set }) => {
+    if (error instanceof AppError) {
+      set.status = error.statusCode;
+      return {
+        error: {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        },
+      };
+    }
+
+    if (code === "VALIDATION") {
+      set.status = 422;
+      return {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: error.message,
+          details: "all" in error ? error.all : undefined,
+        },
+      };
+    }
+
+    if (code === "NOT_FOUND") {
+      set.status = 404;
+      return {
+        error: {
+          code: "NOT_FOUND",
+          message: "Route not found",
+        },
+      };
+    }
+
+    console.error("Unhandled error:", error);
+    set.status = 500;
+    return {
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "Internal server error",
+      },
+    };
+  })
   .use(securityHeaders)
   .use(
     cors({

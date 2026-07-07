@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import { eq } from "drizzle-orm";
 import { auth } from "../lib/auth";
+import { UnauthorizedError } from "../lib/errors";
 import { db } from "../lib/db";
 import { users } from "@waterfall/db/schema";
 
@@ -15,7 +16,12 @@ export interface AuthUser {
 export const authMiddleware = new Elysia({ name: "auth-middleware" }).derive(
   { as: "scoped" },
   async ({ request }): Promise<{ user: AuthUser | null }> => {
-    const session = await auth.api.getSession({ headers: request.headers });
+    let session;
+    try {
+      session = await auth.api.getSession({ headers: request.headers });
+    } catch {
+      return { user: null };
+    }
     if (!session?.user) return { user: null };
 
     const userId = Number(session.user.id);
@@ -37,3 +43,7 @@ export const authMiddleware = new Elysia({ name: "auth-middleware" }).derive(
     return { user: user as AuthUser };
   },
 );
+
+export function requireUser(user: AuthUser | null): asserts user is AuthUser {
+  if (!user) throw new UnauthorizedError();
+}

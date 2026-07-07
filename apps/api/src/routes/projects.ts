@@ -2,15 +2,12 @@ import { Elysia, t } from "elysia";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "../lib/db";
 import { projects } from "@waterfall/db/schema";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, requireUser } from "../middleware/auth";
 
 export const projectRoutes = new Elysia({ prefix: "/api/projects" })
   .use(authMiddleware)
-  .get("/", async ({ user, set }) => {
-    if (!user) {
-      set.status = 401;
-      return { error: "unauthorized" };
-    }
+  .get("/", async ({ user }) => {
+    requireUser(user);
     return db.query.projects.findMany({
       where: eq(projects.userId, user.id),
       orderBy: desc(projects.createdAt),
@@ -19,10 +16,7 @@ export const projectRoutes = new Elysia({ prefix: "/api/projects" })
   .post(
     "/",
     async ({ user, body, set }) => {
-      if (!user) {
-        set.status = 401;
-        return { error: "unauthorized" };
-      }
+      requireUser(user);
       await db.insert(projects).values({
         userId: user.id,
         name: body.name,
