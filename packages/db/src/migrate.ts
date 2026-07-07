@@ -1,11 +1,11 @@
-import { migrate } from "drizzle-orm/mysql2/migrator";
-import { db, pool } from "./client";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { db, sqlite } from "./client";
 
 async function main() {
-  console.log("Running MySQL migrations...");
-  await migrate(db, { migrationsFolder: "./drizzle/mysql" });
+  console.log("Running SQLite migrations...");
+  await migrate(db, { migrationsFolder: "./drizzle/sqlite" });
   console.log("Migrations complete.");
-  await pool.end();
+  await sqlite.close();
 }
 
 main().catch((err) => {

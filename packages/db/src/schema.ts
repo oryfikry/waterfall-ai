@@ -1,46 +1,38 @@
 import { relations, sql } from "drizzle-orm";
 import {
-  bigint,
-  boolean,
-  char,
-  datetime,
+  blob,
   index,
-  int,
-  json,
-  mediumtext,
-  mysqlEnum,
-  mysqlTable,
-  smallint,
+  integer,
+  sqliteTable,
   text,
-  tinyint,
   uniqueIndex,
-  varbinary,
-  varchar,
-} from "drizzle-orm/mysql-core";
+} from "drizzle-orm/sqlite-core";
 
 // ----------------------------------------------------------------------
 // Users & auth (Better Auth compatible)
 // ----------------------------------------------------------------------
-export const users = mysqlTable(
+export const users = sqliteTable(
   "users",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    email: varchar("email", { length: 255 }).notNull().unique(),
-    emailVerified: boolean("email_verified").notNull().default(false),
-    name: varchar("name", { length: 120 }),
-    image: varchar("image", { length: 512 }),
-    role: mysqlEnum("role", ["user", "admin"]).notNull().default("user"),
-    status: mysqlEnum("status", ["active", "suspended"])
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    email: text("email").notNull().unique(),
+    emailVerified: integer("email_verified", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    name: text("name"),
+    image: text("image"),
+    role: text("role", { enum: ["user", "admin"] })
+      .notNull()
+      .default("user"),
+    status: text("status", { enum: ["active", "suspended"] })
       .notNull()
       .default("active"),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -51,22 +43,22 @@ export const users = mysqlTable(
 // Better Auth model alias
 export const user = users;
 
-export const session = mysqlTable(
+export const session = sqliteTable(
   "session",
   {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    expiresAt: datetime("expires_at", { mode: "date", fsp: 3 }).notNull(),
-    token: varchar("token", { length: 255 }).notNull().unique(),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    id: text("id").primaryKey(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
-    ipAddress: varchar("ip_address", { length: 64 }),
-    userAgent: varchar("user_agent", { length: 255 }),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
@@ -75,34 +67,32 @@ export const session = mysqlTable(
   }),
 );
 
-export const account = mysqlTable(
+export const account = sqliteTable(
   "account",
   {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    accountId: varchar("account_id", { length: 255 }).notNull(),
-    providerId: varchar("provider_id", { length: 255 }).notNull(),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     accessToken: text("access_token"),
     refreshToken: text("refresh_token"),
     idToken: text("id_token"),
-    accessTokenExpiresAt: datetime("access_token_expires_at", {
-      mode: "date",
-      fsp: 3,
+    accessTokenExpiresAt: integer("access_token_expires_at", {
+      mode: "timestamp_ms",
     }),
-    refreshTokenExpiresAt: datetime("refresh_token_expires_at", {
-      mode: "date",
-      fsp: 3,
+    refreshTokenExpiresAt: integer("refresh_token_expires_at", {
+      mode: "timestamp_ms",
     }),
-    scope: varchar("scope", { length: 255 }),
-    password: varchar("password", { length: 255 }),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -110,19 +100,19 @@ export const account = mysqlTable(
   }),
 );
 
-export const verification = mysqlTable(
+export const verification = sqliteTable(
   "verification",
   {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    identifier: varchar("identifier", { length: 255 }).notNull(),
-    value: varchar("value", { length: 255 }).notNull(),
-    expiresAt: datetime("expires_at", { mode: "date", fsp: 3 }).notNull(),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -130,20 +120,18 @@ export const verification = mysqlTable(
   }),
 );
 
-export const oauthAccounts = mysqlTable(
+export const oauthAccounts = sqliteTable(
   "oauth_accounts",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    provider: mysqlEnum("provider", ["google", "github"]).notNull(),
-    providerUserId: varchar("provider_user_id", { length: 191 }).notNull(),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    provider: text("provider", { enum: ["google", "github"] }).notNull(),
+    providerUserId: text("provider_user_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     providerAccountIdx: uniqueIndex("uq_provider_account").on(
@@ -156,23 +144,21 @@ export const oauthAccounts = mysqlTable(
 // ----------------------------------------------------------------------
 // Projects
 // ----------------------------------------------------------------------
-export const projects = mysqlTable(
+export const projects = sqliteTable(
   "projects",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    name: varchar("name", { length: 160 }).notNull(),
+    name: text("name").notNull(),
     description: text("description"),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -183,30 +169,28 @@ export const projects = mysqlTable(
 // ----------------------------------------------------------------------
 // PRDs & versions
 // ----------------------------------------------------------------------
-export const prds = mysqlTable(
+export const prds = sqliteTable(
   "prds",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    projectId: bigint("project_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    projectId: integer("project_id", { mode: "number" })
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    title: varchar("title", { length: 200 }).notNull(),
-    status: mysqlEnum("status", ["draft", "in_review", "approved"])
+    title: text("title").notNull(),
+    status: text("status", { enum: ["draft", "in_review", "approved"] })
       .notNull()
       .default("draft"),
-    currentVersion: int("current_version", { unsigned: true })
+    currentVersion: integer("current_version", { mode: "number" })
       .notNull()
       .default(1),
-    sourceInput: mediumtext("source_input").notNull(),
-    approvedAt: datetime("approved_at", { mode: "date", fsp: 3 }),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    sourceInput: text("source_input").notNull(),
+    approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -214,42 +198,38 @@ export const prds = mysqlTable(
   }),
 );
 
-export const prdVersions = mysqlTable(
+export const prdVersions = sqliteTable(
   "prd_versions",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    prdId: bigint("prd_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    prdId: integer("prd_id", { mode: "number" })
       .notNull()
       .references(() => prds.id, { onDelete: "cascade" }),
-    version: int("version", { unsigned: true }).notNull(),
-    contentMd: mediumtext("content_md").notNull(),
-    changeNote: varchar("change_note", { length: 255 }),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    version: integer("version", { mode: "number" }).notNull(),
+    contentMd: text("content_md").notNull(),
+    changeNote: text("change_note"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     versionIdx: uniqueIndex("uq_prd_version").on(table.prdId, table.version),
   }),
 );
 
-export const prdClarifications = mysqlTable(
+export const prdClarifications = sqliteTable(
   "prd_clarifications",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    prdId: bigint("prd_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    prdId: integer("prd_id", { mode: "number" })
       .notNull()
       .references(() => prds.id, { onDelete: "cascade" }),
     question: text("question").notNull(),
     answer: text("answer"),
-    askedAt: datetime("asked_at", { mode: "date", fsp: 3 })
+    askedAt: integer("asked_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    answeredAt: datetime("answered_at", { mode: "date", fsp: 3 }),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
   },
   (table) => ({
     prdIdx: index("idx_clar_prd").on(table.prdId),
@@ -259,52 +239,44 @@ export const prdClarifications = mysqlTable(
 // ----------------------------------------------------------------------
 // Runs (agent execution sessions)
 // ----------------------------------------------------------------------
-export const runs = mysqlTable(
+export const runs = sqliteTable(
   "runs",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    publicId: char("public_id", { length: 16 })
-      .notNull()
-      .unique(),
-    prdVersionId: bigint("prd_version_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    publicId: text("public_id").notNull().unique(),
+    prdVersionId: integer("prd_version_id", { mode: "number" })
       .notNull()
       .references(() => prdVersions.id, { onDelete: "restrict" }),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    status: mysqlEnum("status", [
-      "ready",
-      "running",
-      "paused",
-      "stalled",
-      "completed",
-      "cancelled",
-    ])
+    status: text("status", {
+      enum: ["ready", "running", "paused", "stalled", "completed", "cancelled"],
+    })
       .notNull()
       .default("ready"),
-    tokenHash: char("token_hash", { length: 64 }),
-    tokenExpiresAt: datetime("token_expires_at", { mode: "date", fsp: 3 }),
-    tokenRevokedAt: datetime("token_revoked_at", { mode: "date", fsp: 3 }),
-    autoAdvance: tinyint("auto_advance").notNull().default(1),
-    stallMinutes: smallint("stall_minutes", { unsigned: true })
+    tokenHash: text("token_hash"),
+    tokenExpiresAt: integer("token_expires_at", { mode: "timestamp_ms" }),
+    tokenRevokedAt: integer("token_revoked_at", { mode: "timestamp_ms" }),
+    autoAdvance: integer("auto_advance", { mode: "boolean" })
+      .notNull()
+      .default(true),
+    stallMinutes: integer("stall_minutes", { mode: "number" })
       .notNull()
       .default(30),
-    lastAgentActivityAt: datetime("last_agent_activity_at", {
-      mode: "date",
-      fsp: 3,
+    lastAgentActivityAt: integer("last_agent_activity_at", {
+      mode: "timestamp_ms",
     }),
-    startedAt: datetime("started_at", { mode: "date", fsp: 3 }),
-    completedAt: datetime("completed_at", { mode: "date", fsp: 3 }),
-    cancelledAt: datetime("cancelled_at", { mode: "date", fsp: 3 }),
-    stalledAt: datetime("stalled_at", { mode: "date", fsp: 3 }),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    cancelledAt: integer("cancelled_at", { mode: "timestamp_ms" }),
+    stalledAt: integer("stalled_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -317,61 +289,53 @@ export const runs = mysqlTable(
 // ----------------------------------------------------------------------
 // Milestones & tasks
 // ----------------------------------------------------------------------
-export const milestones = mysqlTable(
+export const milestones = sqliteTable(
   "milestones",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    runId: bigint("run_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    runId: integer("run_id", { mode: "number" })
       .notNull()
       .references(() => runs.id, { onDelete: "cascade" }),
-    title: varchar("title", { length: 200 }).notNull(),
-    sortOrder: int("sort_order", { unsigned: true }).notNull(),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    title: text("title").notNull(),
+    sortOrder: integer("sort_order", { mode: "number" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     orderIdx: uniqueIndex("uq_milestone_order").on(table.runId, table.sortOrder),
   }),
 );
 
-export const tasks = mysqlTable(
+export const tasks = sqliteTable(
   "tasks",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    milestoneId: bigint("milestone_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    milestoneId: integer("milestone_id", { mode: "number" })
       .notNull()
       .references(() => milestones.id, { onDelete: "cascade" }),
-    runId: bigint("run_id", { mode: "number", unsigned: true })
+    runId: integer("run_id", { mode: "number" })
       .notNull()
       .references(() => runs.id, { onDelete: "cascade" }),
-    title: varchar("title", { length: 200 }).notNull(),
+    title: text("title").notNull(),
     description: text("description").notNull(),
     acceptanceCriteria: text("acceptance_criteria").notNull(),
-    requiredTests: json("required_tests").notNull(),
-    sortOrder: int("sort_order", { unsigned: true }).notNull(),
-    status: mysqlEnum("status", [
-      "pending",
-      "in_progress",
-      "done",
-      "failed",
-      "skipped",
-    ])
+    requiredTests: text("required_tests", { mode: "json" }).notNull(),
+    sortOrder: integer("sort_order", { mode: "number" }).notNull(),
+    status: text("status", {
+      enum: ["pending", "in_progress", "done", "failed", "skipped"],
+    })
       .notNull()
       .default("pending"),
     completionSummary: text("completion_summary"),
     failReason: text("fail_reason"),
-    testResults: json("test_results"),
-    startedAt: datetime("started_at", { mode: "date", fsp: 3 }),
-    completedAt: datetime("completed_at", { mode: "date", fsp: 3 }),
-    failedAt: datetime("failed_at", { mode: "date", fsp: 3 }),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    testResults: text("test_results", { mode: "json" }),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    failedAt: integer("failed_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     orderIdx: uniqueIndex("uq_task_order").on(table.runId, table.sortOrder),
@@ -387,25 +351,23 @@ export const tasks = mysqlTable(
 // ----------------------------------------------------------------------
 // Agent traffic audit log (REST + MCP)
 // ----------------------------------------------------------------------
-export const apiAuditLog = mysqlTable(
+export const apiAuditLog = sqliteTable(
   "api_audit_log",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    runId: bigint("run_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    runId: integer("run_id", { mode: "number" })
       .notNull()
       .references(() => runs.id, { onDelete: "cascade" }),
-    taskId: bigint("task_id", { mode: "number", unsigned: true }),
-    transport: mysqlEnum("transport", ["rest", "mcp"]).notNull(),
-    action: varchar("action", { length: 64 }).notNull(),
-    statusCode: smallint("status_code").notNull(),
-    ipAddress: varbinary("ip_address", { length: 16 }),
-    userAgent: varchar("user_agent", { length: 255 }),
-    requestMeta: json("request_meta"),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    taskId: integer("task_id", { mode: "number" }),
+    transport: text("transport", { enum: ["rest", "mcp"] }).notNull(),
+    action: text("action").notNull(),
+    statusCode: integer("status_code", { mode: "number" }).notNull(),
+    ipAddress: blob("ip_address"),
+    userAgent: text("user_agent"),
+    requestMeta: text("request_meta", { mode: "json" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     runTimeIdx: index("idx_audit_run_time").on(table.runId, table.createdAt),
@@ -415,38 +377,36 @@ export const apiAuditLog = mysqlTable(
 // ----------------------------------------------------------------------
 // Runtime settings & audit
 // ----------------------------------------------------------------------
-export const appSettings = mysqlTable(
+export const appSettings = sqliteTable(
   "app_settings",
   {
-    settingKey: varchar("setting_key", { length: 64 }).notNull().primaryKey(),
-    valueJson: json("value_json").notNull(),
-    description: varchar("description", { length: 255 }),
-    updatedBy: bigint("updated_by", { mode: "number", unsigned: true }).references(
+    settingKey: text("setting_key").notNull().primaryKey(),
+    valueJson: text("value_json", { mode: "json" }).notNull(),
+    description: text("description"),
+    updatedBy: integer("updated_by", { mode: "number" }).references(
       () => users.id,
       { onDelete: "set null" },
     ),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
 );
 
-export const appSettingsAudit = mysqlTable(
+export const appSettingsAudit = sqliteTable(
   "app_settings_audit",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    settingKey: varchar("setting_key", { length: 64 }).notNull(),
-    oldValue: json("old_value"),
-    newValue: json("new_value").notNull(),
-    changedBy: bigint("changed_by", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    settingKey: text("setting_key").notNull(),
+    oldValue: text("old_value", { mode: "json" }),
+    newValue: text("new_value", { mode: "json" }).notNull(),
+    changedBy: integer("changed_by", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    changedAt: datetime("changed_at", { mode: "date", fsp: 3 })
+    changedAt: integer("changed_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     keyTimeIdx: index("idx_settings_audit_key").on(table.settingKey, table.changedAt),
@@ -456,22 +416,19 @@ export const appSettingsAudit = mysqlTable(
 // ----------------------------------------------------------------------
 // Quota accounting
 // ----------------------------------------------------------------------
-export const prdGenerationEvents = mysqlTable(
+export const prdGenerationEvents = sqliteTable(
   "prd_generation_events",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    prdId: bigint("prd_id", { mode: "number", unsigned: true }).references(
-      () => prds.id,
-      { onDelete: "set null" },
-    ),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    prdId: integer("prd_id", { mode: "number" }).references(() => prds.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     userTimeIdx: index("idx_gen_events_user_time").on(table.userId, table.createdAt),
@@ -481,55 +438,51 @@ export const prdGenerationEvents = mysqlTable(
 // ----------------------------------------------------------------------
 // Plans & subscriptions
 // ----------------------------------------------------------------------
-export const plans = mysqlTable(
+export const plans = sqliteTable(
   "plans",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    code: varchar("code", { length: 32 }).notNull().unique(),
-    name: varchar("name", { length: 80 }).notNull(),
-    priceIdrMonthly: int("price_idr_monthly", { unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    priceIdrMonthly: integer("price_idr_monthly", { mode: "number" })
       .notNull()
       .default(0),
-    priceIdrYearly: int("price_idr_yearly", { unsigned: true })
+    priceIdrYearly: integer("price_idr_yearly", { mode: "number" })
       .notNull()
       .default(0),
-    limitsJson: json("limits_json").notNull(),
-    isActive: tinyint("is_active").notNull().default(1),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    limitsJson: text("limits_json", { mode: "json" }).notNull(),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
 );
 
-export const subscriptions = mysqlTable(
+export const subscriptions = sqliteTable(
   "subscriptions",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    planId: bigint("plan_id", { mode: "number", unsigned: true })
+    planId: integer("plan_id", { mode: "number" })
       .notNull()
       .references(() => plans.id, { onDelete: "restrict" }),
-    status: mysqlEnum("status", ["active", "expired", "cancelled", "comp"])
+    status: text("status", { enum: ["active", "expired", "cancelled", "comp"] })
       .notNull()
       .default("active"),
-    periodStart: datetime("period_start", { mode: "date", fsp: 3 }).notNull(),
-    periodEnd: datetime("period_end", { mode: "date", fsp: 3 }).notNull(),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    periodStart: integer("period_start", { mode: "timestamp_ms" }).notNull(),
+    periodEnd: integer("period_end", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -544,46 +497,39 @@ export const subscriptions = mysqlTable(
 // ----------------------------------------------------------------------
 // DOKU payments
 // ----------------------------------------------------------------------
-export const payments = mysqlTable(
+export const payments = sqliteTable(
   "payments",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    subscriptionId: bigint("subscription_id", { mode: "number", unsigned: true }).references(
+    subscriptionId: integer("subscription_id", { mode: "number" }).references(
       () => subscriptions.id,
       { onDelete: "set null" },
     ),
-    planId: bigint("plan_id", { mode: "number", unsigned: true })
+    planId: integer("plan_id", { mode: "number" })
       .notNull()
       .references(() => plans.id, { onDelete: "restrict" }),
-    billingPeriod: mysqlEnum("billing_period", ["monthly", "yearly"]).notNull(),
-    dokuInvoiceNumber: varchar("doku_invoice_number", { length: 64 })
-      .notNull()
-      .unique(),
-    dokuTransactionId: varchar("doku_transaction_id", { length: 64 }),
-    channel: varchar("channel", { length: 48 }),
-    amountIdr: int("amount_idr", { unsigned: true }).notNull(),
-    status: mysqlEnum("status", [
-      "pending",
-      "paid",
-      "failed",
-      "expired",
-      "refunded",
-    ])
+    billingPeriod: text("billing_period", { enum: ["monthly", "yearly"] })
+      .notNull(),
+    dokuInvoiceNumber: text("doku_invoice_number").notNull().unique(),
+    dokuTransactionId: text("doku_transaction_id"),
+    channel: text("channel"),
+    amountIdr: integer("amount_idr", { mode: "number" }).notNull(),
+    status: text("status", {
+      enum: ["pending", "paid", "failed", "expired", "refunded"],
+    })
       .notNull()
       .default("pending"),
-    rawNotification: json("raw_notification"),
-    paidAt: datetime("paid_at", { mode: "date", fsp: 3 }),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    rawNotification: text("raw_notification", { mode: "json" }),
+    paidAt: integer("paid_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
-    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .$onUpdateFn(() => new Date()),
   },
   (table) => ({
@@ -595,32 +541,31 @@ export const payments = mysqlTable(
 // ----------------------------------------------------------------------
 // In-app notifications
 // ----------------------------------------------------------------------
-export const notifications = mysqlTable(
+export const notifications = sqliteTable(
   "notifications",
   {
-    id: bigint("id", { mode: "number", unsigned: true })
-      .autoincrement()
-      .primaryKey(),
-    userId: bigint("user_id", { mode: "number", unsigned: true })
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    userId: integer("user_id", { mode: "number" })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    runId: bigint("run_id", { mode: "number", unsigned: true }).references(
-      () => runs.id,
-      { onDelete: "cascade" },
-    ),
-    type: mysqlEnum("type", [
-      "run_stalled",
-      "task_failed",
-      "run_completed",
-      "sub_expiring",
-      "sub_expired",
-    ]).notNull(),
-    title: varchar("title", { length: 160 }).notNull(),
-    body: varchar("body", { length: 500 }),
-    readAt: datetime("read_at", { mode: "date", fsp: 3 }),
-    createdAt: datetime("created_at", { mode: "date", fsp: 3 })
+    runId: integer("run_id", { mode: "number" }).references(() => runs.id, {
+      onDelete: "cascade",
+    }),
+    type: text("type", {
+      enum: [
+        "run_stalled",
+        "task_failed",
+        "run_completed",
+        "sub_expiring",
+        "sub_expired",
+      ],
+    }).notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    readAt: integer("read_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
-      .default(sql`CURRENT_TIMESTAMP(3)`),
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`),
   },
   (table) => ({
     userUnreadIdx: index("idx_notif_user_unread").on(
