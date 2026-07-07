@@ -8,7 +8,7 @@
     "start": "bun src/index.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "bun run --cwd ../../packages/db use:sqlite && bun test",
+    "test": "bun run --cwd ../../packages/db use:sqlite && bun run --cwd ../../packages/db migrate && bun test",
     "lint": "echo 'No linter configured'"
   },
   "dependencies": {
